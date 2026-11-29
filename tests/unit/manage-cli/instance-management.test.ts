@@ -3,6 +3,7 @@ import {
   mkdir,
   readFile,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -1416,12 +1417,13 @@ describe("initialization lifecycle", () => {
 
     const text = output.mock.calls.map(([value]) => String(value)).join("");
     expect(text).toContain(
-      "yarn manage auth <setup|reset-password|change-email|change-path|disable>",
+      "yarn manage auth <setup|reset-password|change-email|change-path|configure-auth0|disable>",
     );
     expect(text).toContain("yarn manage auth setup --instance personal");
     expect(text).toContain("yarn manage auth reset-password --instance personal");
     expect(text).toContain("yarn manage auth change-email --instance personal");
     expect(text).toContain("yarn manage auth change-path --instance personal");
+    expect(text).toContain("yarn manage auth configure-auth0 --instance personal");
     expect(text).toContain("yarn manage auth disable --instance personal");
     expect(runner).not.toHaveBeenCalled();
 
@@ -1429,6 +1431,70 @@ describe("initialization lifecycle", () => {
       .rejects.toThrow("Unknown auth action: unknown");
     expect(runner).not.toHaveBeenCalled();
   });
+
+  it("saves Auth0 configuration and its secret only in local instance state", async () => {
+    const {commands, config} = await freshModules({
+      passwordAnswers: ["private-auth0-client-secret"],
+    });
+
+    await commands.authCommand({
+      action: "configure-auth0",
+      "auth0-admin-emails": "Admin@example.com, owner@example.com",
+      "auth0-client-id": "auth0-client-id",
+      "auth0-domain": "Accounts.Example.com",
+      instance: "local-auth0",
+      local: true,
+    });
+
+    const savedConfig = await config.readConfig(false, "local-auth0");
+    const secretPath = config.localDevVarsPath(savedConfig!);
+    const devVars = await readFile(secretPath, "utf8");
+    const savedJson = await readFile(
+      config.configFilePath("local-auth0"),
+      "utf8",
+    );
+    const generatedWrangler = await readFile(
+      config.wranglerConfigPath(savedConfig!),
+      "utf8",
+    );
+
+    expect(savedConfig?.auth0).toEqual({
+      adminEmails: ["admin@example.com", "owner@example.com"],
+      clientId: "auth0-client-id",
+      domain: "accounts.example.com",
+    });
+    expect(devVars).toContain(
+      "MICROFEED_AUTH0_CLIENT_SECRET=private-auth0-client-secret",
+    );
+    expect((await stat(secretPath)).mode & 0o777).toBe(0o600);
+    expect(savedJson).not.toContain("private-auth0-client-secret");
+    expect(generatedWrangler).toContain("accounts.example.com");
+    expect(generatedWrangler).toContain("MICROFEED_AUTH0_CLIENT_SECRET");
+  }, 30_000);
+
+  it("accepts the Auth0 client secret from the environment for automation", async () => {
+    vi.stubEnv("MICROFEED_AUTH0_CLIENT_SECRET", "private-automation-secret");
+    const {commands, config} = await freshModules();
+
+    await commands.authCommand({
+      action: "configure-auth0",
+      "auth0-admin-emails": "admin@example.com",
+      "auth0-client-id": "auth0-client-id",
+      "auth0-domain": "accounts.example.com",
+      instance: "automated-auth0",
+      local: true,
+    });
+
+    const savedConfig = await config.readConfig(false, "automated-auth0");
+    const secretPath = config.localDevVarsPath(savedConfig!);
+    const devVars = await readFile(secretPath, "utf8");
+
+    expect(devVars).toContain(
+      "MICROFEED_AUTH0_CLIENT_SECRET=private-automation-secret",
+    );
+    expect(await readFile(config.configFilePath("automated-auth0"), "utf8"))
+      .not.toContain("private-automation-secret");
+  }, 30_000);
 });
 
 describe("saved configuration migration", () => {

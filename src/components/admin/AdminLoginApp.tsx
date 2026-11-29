@@ -44,12 +44,52 @@ function safeAuthorizationRedirect(value: unknown): string | null {
     : null;
 }
 
-export default function AdminLoginApp() {
+export default function AdminLoginApp({
+  auth0ConfigurationError,
+  auth0Domain,
+  auth0Enabled,
+}: {
+  auth0ConfigurationError?: string;
+  auth0Domain?: string;
+  auth0Enabled: boolean;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(auth0ConfigurationError ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [passkeySubmitting, setPasskeySubmitting] = useState(false);
+  const [auth0Submitting, setAuth0Submitting] = useState(false);
+
+  async function signInWithAuth0() {
+    setError("");
+    setAuth0Submitting(true);
+    try {
+      const result = await authClient.signIn.social({
+        callbackURL: safeRedirect(),
+        disableRedirect: true,
+        provider: "auth0",
+      });
+      if (result.error) {
+        setError(result.error.message || "Auth0 sign-in could not be started.");
+        return;
+      }
+      const response = result.data as {url?: unknown} | null;
+      if (typeof response?.url !== "string") {
+        setError("Auth0 sign-in did not return a redirect URL.");
+        return;
+      }
+      const redirect = new URL(response.url);
+      if (redirect.protocol !== "https:" || redirect.hostname !== auth0Domain) {
+        setError("Auth0 returned an invalid sign-in URL.");
+        return;
+      }
+      window.location.assign(redirect.href);
+    } catch {
+      setError("Unable to sign in with Auth0 right now. Please try again.");
+    } finally {
+      setAuth0Submitting(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,6 +159,29 @@ export default function AdminLoginApp() {
           </CardHeader>
 
           <CardContent className="px-7 pb-7 sm:px-9 sm:pb-9">
+            {auth0Enabled && (
+              <>
+                <Button
+                  className="mb-5 h-11 w-full text-base font-medium"
+                  disabled={auth0Submitting || submitting || passkeySubmitting}
+                  onClick={() => void signInWithAuth0()}
+                  size="lg"
+                  type="button"
+                >
+                  {auth0Submitting && (
+                    <LoaderCircleIcon
+                      aria-hidden="true"
+                      className="animate-spin"
+                      data-icon="inline-start"
+                    />
+                  )}
+                  {auth0Submitting ? "Connecting to Auth0…" : "Continue with Auth0"}
+                </Button>
+                <div className="mb-5 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+                  or use a local account
+                </div>
+              </>
+            )}
             <form onSubmit={submit}>
               <FieldGroup className="gap-5">
                 <Field data-invalid={Boolean(error)}>
@@ -169,7 +232,7 @@ export default function AdminLoginApp() {
 
                 <Button
                   className="h-11 w-full text-base font-medium"
-                  disabled={submitting}
+                  disabled={submitting || passkeySubmitting || auth0Submitting}
                   size="lg"
                   type="submit"
                 >
@@ -183,12 +246,9 @@ export default function AdminLoginApp() {
                   {submitting ? "Signing in…" : "Sign in"}
                 </Button>
 
-                <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-                  or
-                </div>
                 <Button
                   className="h-11 w-full text-base font-medium"
-                  disabled={submitting || passkeySubmitting}
+                  disabled={submitting || passkeySubmitting || auth0Submitting}
                   onClick={() => void signInWithPasskey()}
                   size="lg"
                   type="button"

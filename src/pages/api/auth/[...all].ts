@@ -14,6 +14,7 @@ import {mcpAvailable} from "@/server/mcp/settings";
 import {mcpResource} from "@/shared/Mcp";
 import {bindOAuthResponse, oauthBody, normalizeOAuthResource, storedOAuthTokenHash as storedTokenHash, type OAuthResourceBinding} from "@/server/auth/oauth-resource";
 import {createMicrofeedAuth} from "@/server/auth/better-auth";
+import {auth0RuntimeConfiguration} from "@/server/auth/auth0";
 import {
   revokeOAuthConnectionTokens,
   touchOAuthConnection,
@@ -252,6 +253,19 @@ export const ALL: APIRoute = async ({request: originalRequest}) => {
   }
   const enabled = await mcpAvailable(env);
   const url = new URL(request.url);
+  const auth0Configuration = auth0RuntimeConfiguration(env);
+  if (
+    auth0Configuration.error &&
+    ["/api/auth/sign-in/social", "/api/auth/callback/auth0"].includes(url.pathname)
+  ) {
+    return Response.json(
+      {
+        code: "AUTH0_CONFIGURATION_ERROR",
+        message: auth0Configuration.error,
+      },
+      {status: 503},
+    );
+  }
   if (url.pathname === "/api/auth/oauth2/authorize") {
     try {
       const resource = normalizeOAuthResource(url.searchParams.get("resource"), url.origin);

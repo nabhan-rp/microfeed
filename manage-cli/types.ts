@@ -13,10 +13,17 @@ export type WebhookInfrastructureState =
   | "disabled";
 export type WebhookInfrastructureTransition = "enabling" | "disabling";
 
+export interface Auth0InstanceConfig {
+  adminEmails: string[];
+  clientId: string;
+  domain: string;
+}
+
 export interface MicrofeedConfig {
   accountId: string | null;
   adminAuthMode?: AdminAuthMode;
   adminPath: string;
+  auth0?: Auth0InstanceConfig;
   completedSteps: string[];
   customDomain: string | null;
   deploymentEnvironment?: "preview" | "production";

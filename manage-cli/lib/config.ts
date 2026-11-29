@@ -1,5 +1,6 @@
 import {createHash, randomBytes, randomUUID} from "node:crypto";
 import {
+  chmod,
   mkdir,
   readFile,
   readdir,
@@ -16,7 +17,12 @@ import {
   normalizeAdminAuthMode,
 } from "@/shared/AdminAuth";
 import {normalizeAdminPath} from "@/shared/AdminPath";
+import {
+  normalizeAuth0AdminEmails,
+  normalizeAuth0Domain,
+} from "@/shared/Auth0";
 import type {
+  Auth0InstanceConfig,
   InstanceHosting,
   MicrofeedConfig,
   R2SetupMode,
@@ -51,6 +57,16 @@ export interface InstanceSummary {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isAuth0Config(value: unknown): value is Auth0InstanceConfig {
+  return isRecord(value) &&
+    typeof value.domain === "string" &&
+    typeof value.clientId === "string" &&
+    Array.isArray(value.adminEmails) &&
+    value.adminEmails.every(
+      (email): email is string => typeof email === "string",
+    );
 }
 
 export function validateLocalInstanceName(value: string): string | undefined {
@@ -202,6 +218,9 @@ function validateConfig(
       value.adminAuthMode === "none"
     ) &&
     (
+      value.auth0 === undefined || isAuth0Config(value.auth0)
+    ) &&
+    (
       value.pagesProjectName === undefined ||
       typeof value.pagesProjectName === "string"
     ) &&
@@ -261,12 +280,25 @@ function validateConfig(
   if (typeof value.adminPath === "string" && value.adminPath.trim().replace(/^\/+|\/+$/gu, "") === "tags") {
     throw new Error("The saved admin path /tags/ conflicts with public tags. Choose a different adminPath before upgrading; it will not be changed automatically.");
   }
+  const auth0 = isAuth0Config(value.auth0)
+    ? {
+        adminEmails: normalizeAuth0AdminEmails(
+          value.auth0.adminEmails,
+        ),
+        clientId: value.auth0.clientId.trim(),
+        domain: normalizeAuth0Domain(value.auth0.domain),
+      }
+    : undefined;
+  if (auth0 && !auth0.clientId) {
+    throw new Error("Auth0 client ID in saved configuration cannot be empty.");
+  }
   return {
     accountId: accountId as string | null,
     adminAuthMode: value.adminAuthMode as AdminAuthMode | undefined,
     adminPath: normalizeAdminPath(
       typeof value.adminPath === "string" ? value.adminPath : undefined,
     ),
+    ...(auth0 ? {auth0} : {}),
     completedSteps: normalizedCompletedSteps,
     customDomain: value.customDomain as string | null,
     ...(value.deploymentEnvironment
@@ -583,6 +615,7 @@ export function requiredSecrets(config: MicrofeedConfig): string[] {
     ...(adminAuthMode(config) === "built-in"
       ? ["BETTER_AUTH_SECRET"]
       : []),
+    ...(config.auth0 ? ["MICROFEED_AUTH0_CLIENT_SECRET"] : []),
     ...(webhookProvisioned(config) ? ["WEBHOOK_SECRET_KEY"] : []),
   ];
 }
@@ -799,6 +832,18 @@ export async function generateWranglerConfig(
     .replaceAll("__WEBHOOK_QUEUE_ID__", webhookMetadata.queueId)
     .replaceAll("__WEBHOOK_QUEUE_NAME__", webhookMetadata.queueName)
     .replaceAll("__WEBHOOK_STATE__", webhookMetadata.state)
+    .replaceAll(
+      "__AUTH0_DOMAIN__",
+      JSON.stringify(config.auth0?.domain ?? "").slice(1, -1),
+    )
+    .replaceAll(
+      "__AUTH0_CLIENT_ID__",
+      JSON.stringify(config.auth0?.clientId ?? "").slice(1, -1),
+    )
+    .replaceAll(
+      "__AUTH0_ADMIN_EMAILS__",
+      JSON.stringify(JSON.stringify(config.auth0?.adminEmails ?? [])).slice(1, -1),
+    )
     .replace("__REQUIRED_SECRETS__", JSON.stringify(secrets))
     .replace("__R2_BINDING__", r2Binding)
     .replace("__WEBHOOK_BINDINGS__", webhookBindings)
@@ -807,6 +852,37 @@ export async function generateWranglerConfig(
   const temporaryPath = `${targetPath}.tmp`;
   await writeFile(temporaryPath, rendered, "utf8");
   await rename(temporaryPath, targetPath);
+}
+
+export async function writeAuth0ClientSecret(
+  config: MicrofeedConfig,
+  secret: string,
+): Promise<void> {
+  if (/[\r\n\0]/u.test(secret)) {
+    throw new Error("Auth0 client secret must be a single-line value.");
+  }
+  const filename = localDevVarsPath(config);
+  const current = await readOptionalFile(filename) ?? "";
+  const lines = current.split(/\r?\n/u)
+    .filter(line => !line.startsWith("MICROFEED_AUTH0_CLIENT_SECRET="));
+  lines.push(`MICROFEED_AUTH0_CLIENT_SECRET=${secret}`);
+  await mkdir(path.dirname(filename), {recursive: true});
+  await writeFile(filename, `${lines.filter(Boolean).join("\n")}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+  await chmod(filename, 0o600);
+}
+
+export async function readAuth0ClientSecret(
+  config: MicrofeedConfig,
+): Promise<string | undefined> {
+  const contents = await readOptionalFile(localDevVarsPath(config));
+  const line = contents?.split(/\r?\n/u).find(
+    entry => entry.startsWith("MICROFEED_AUTH0_CLIENT_SECRET="),
+  );
+  const secret = line?.slice("MICROFEED_AUTH0_CLIENT_SECRET=".length);
+  return secret ? secret : undefined;
 }
 
 export async function ensureWranglerConfig(

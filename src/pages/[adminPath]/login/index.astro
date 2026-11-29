@@ -3,11 +3,20 @@ import {env} from "cloudflare:workers";
 
 import {normalizeAdminPath} from "@/shared/AdminPath";
 import AdminLoginApp from "@/components/admin/AdminLoginApp";
+import {auth0RuntimeConfiguration} from "@/server/auth/auth0";
 import AdminLoginShell from "../../../layouts/AdminLoginShell.astro";
 
 const adminPath = normalizeAdminPath(env.MICROFEED_ADMIN_PATH);
+const auth0Configuration = auth0RuntimeConfiguration(env);
+const auth0Domain = auth0Configuration.config?.domain;
+const auth0Enabled = auth0Domain !== undefined;
 ---
 
 <AdminLoginShell title="Dashboard login | microfeed" {adminPath}>
-  <AdminLoginApp client:load />
+  <AdminLoginApp
+    auth0ConfigurationError={auth0Configuration.error}
+    auth0Domain={auth0Domain}
+    client:load
+    {auth0Enabled}
+  />
 </AdminLoginShell>

@@ -38,6 +38,10 @@ import {
 } from "@/shared/Constants";
 import {ITEM_ORDERS, ITEM_SORTS} from "@/shared/ItemPagination";
 import {DEFAULT_CHANNEL_COPYRIGHT} from "@/shared/TemplateVariables";
+import {
+  normalizeAuth0AdminEmails,
+  normalizeAuth0Domain,
+} from "@/shared/Auth0";
 import {accessApplicationDashboardUrl} from "@/shared/CloudflareDashboard";
 import type {Account, CommandRunner, MicrofeedConfig} from "./types";
 import {
@@ -66,6 +70,7 @@ import {
   isR2Ready,
   listLocalInstances,
   localPersistencePath,
+  readAuth0ClientSecret,
   markStep,
   normalizeLocalInstanceName,
   readConfig,
@@ -80,6 +85,7 @@ import {
   workersDevEnabled,
   workerName,
   writeConfig,
+  writeAuth0ClientSecret,
 } from "./lib/config";
 import {
   assertNoPagesCollision,
@@ -679,6 +685,7 @@ async function withEphemeralSecretFile<T>(
   includeBetterAuthSecret: boolean,
   includeUploadSigningKey: boolean,
   includeWebhookSecret: boolean,
+  auth0ClientSecret: string | undefined,
   callback: (filename: string) => Promise<T>,
 ): Promise<T> {
   const directory = await mkdtemp(path.join(tmpdir(), "microfeed-secrets-"));
@@ -695,6 +702,9 @@ async function withEphemeralSecretFile<T>(
           : {}),
         ...(includeWebhookSecret
           ? {WEBHOOK_SECRET_KEY: randomBytes(32).toString("base64url")}
+          : {}),
+        ...(auth0ClientSecret
+          ? {MICROFEED_AUTH0_CLIENT_SECRET: auth0ClientSecret}
           : {}),
       }),
       {encoding: "utf8", mode: 0o600},
@@ -1703,13 +1713,26 @@ async function deployConfiguredProject(
     !config.completedSteps.includes("worker-deployed");
   const needsWebhookSecret = webhookProvisioned(config) &&
     !config.completedSteps.includes("webhook-secret-created");
+  const auth0ClientSecret = config.auth0
+    ? await readAuth0ClientSecret(config)
+    : undefined;
+  if (config.auth0 && !auth0ClientSecret) {
+    throw new Error(
+      "Auth0 is configured but its client secret is unavailable. Run " +
+        `\`yarn manage auth configure-auth0 --instance ${config.instanceName}\` ` +
+        "to save it before deploying.",
+    );
+  }
+  const needsAuth0Secret = Boolean(config.auth0);
   let deploymentUrl;
   try {
-    deploymentUrl = needsAuthSecret || needsUploadSigningSecret || needsWebhookSecret
+    deploymentUrl = needsAuthSecret || needsUploadSigningSecret ||
+        needsWebhookSecret || needsAuth0Secret
       ? await withEphemeralSecretFile(
           needsAuthSecret,
           needsUploadSigningSecret,
           needsWebhookSecret,
+          auth0ClientSecret,
           (filename) => context.cloudflare.deploy(
             config,
             filename,
@@ -4913,6 +4936,7 @@ export async function destroyCommand(
 const AUTH_ACTION_LABELS: Record<string, string> = {
   "change-email": "Change dashboard sign-in email",
   "change-path": "Change dashboard path",
+  "configure-auth0": "Configure Auth0 admin sign-in",
   disable: "Disable built-in dashboard login",
   "reset-password": "Reset dashboard password",
   setup: "Set up dashboard login",
@@ -4967,6 +4991,7 @@ export async function authCommand(
   const supportedActions = new Set([
     "change-email",
     "change-path",
+    "configure-auth0",
     "disable",
     "reset-password",
     "setup",
@@ -4982,6 +5007,20 @@ export async function authCommand(
     throw new Error(
       "`--admin-password` is supported only by `auth setup` and " +
         "`auth reset-password`.",
+    );
+  }
+  const auth0FlagNames = [
+    "auth0-domain",
+    "auth0-client-id",
+    "auth0-admin-emails",
+  ] as const;
+  if (
+    requestedAction !== "configure-auth0" &&
+    auth0FlagNames.some(name => flags[name] !== undefined)
+  ) {
+    throw new Error(
+      "Auth0 configuration options are supported only by " +
+        "`auth configure-auth0`.",
     );
   }
   const context: CommandContext = {
@@ -5013,6 +5052,52 @@ export async function authCommand(
     preview,
     context.instanceName,
   );
+  if (requestedAction === "configure-auth0") {
+    if (adminAuthMode(config) !== "built-in") {
+      throw new Error(
+        "Enable built-in admin authentication before configuring Auth0. " +
+          "Run `yarn manage auth setup` first.",
+      );
+    }
+    prompts.intro("Configure Auth0 admin sign-in");
+    const target = authTargetNotice(config, requestedAction, local, preview);
+    prompts.note(target.message, target.title);
+    const domainInput = flagString(flags, "auth0-domain") ??
+      await askText("Auth0 domain", config.auth0?.domain);
+    const domain = normalizeAuth0Domain(domainInput);
+    const clientId = (flagString(flags, "auth0-client-id") ??
+      await askText("Auth0 application client ID", config.auth0?.clientId))
+      .trim();
+    if (!clientId) {
+      throw new Error("Auth0 application client ID cannot be empty.");
+    }
+    const adminEmailsInput = flagString(flags, "auth0-admin-emails") ??
+      await askText(
+        "Verified email addresses allowed to administer this instance (comma-separated)",
+        config.auth0?.adminEmails.join(", "),
+      );
+    const adminEmails = normalizeAuth0AdminEmails(
+      adminEmailsInput.split(",").map(email => email.trim()),
+    );
+    const clientSecretFromEnvironment =
+      process.env.MICROFEED_AUTH0_CLIENT_SECRET;
+    const clientSecret = clientSecretFromEnvironment === undefined
+      ? await askPassword("Auth0 application client secret")
+      : clientSecretFromEnvironment;
+    if (!clientSecret.trim()) {
+      throw new Error("Auth0 application client secret cannot be empty.");
+    }
+    config.auth0 = {adminEmails, clientId, domain};
+    await writeConfig(config);
+    await writeAuth0ClientSecret(config, clientSecret);
+    await generateWranglerConfig(config);
+    prompts.outro(
+      local
+        ? "Auth0 settings saved for local development. Restart the dev server to use them."
+        : "Auth0 settings saved locally. Run `yarn manage deploy` for this instance to apply them to Cloudflare.",
+    );
+    return;
+  }
   if (local) {
     const action = requestedAction;
     if (flags["admin-password"] !== undefined) {

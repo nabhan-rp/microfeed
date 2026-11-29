@@ -78,12 +78,16 @@ describe("manual GitHub Actions deployment", () => {
       "CLOUDFLARE_ACCOUNT_ID",
       "MICROFEED_ADMINISTRATOR_EMAIL",
       "MICROFEED_ADMIN_PASSWORD",
+      "MICROFEED_AUTH0_ADMIN_EMAILS",
+      "MICROFEED_AUTH0_CLIENT_ID",
+      "MICROFEED_AUTH0_CLIENT_SECRET",
+      "MICROFEED_AUTH0_DOMAIN",
       "MICROFEED_WORKER_NAME",
     ]);
     expect(workflow).toContain(
       'if [[ -z "$MICROFEED_CLOUDFLARE_ACCOUNT_ID" ]]',
     );
-    expect(workflow.match(/--account-id/g)).toHaveLength(4);
+    expect(workflow.match(/--account-id/g)).toHaveLength(6);
     expect(workflow).not.toContain(
       'if [[ -n "$MICROFEED_CLOUDFLARE_ACCOUNT_ID" ]]',
     );
@@ -127,6 +131,13 @@ describe("manual GitHub Actions deployment", () => {
     expect(workflow).toContain("yarn manage init");
     expect(workflow).toContain("yarn manage connect");
     expect(workflow).toContain("yarn manage deploy");
+    expect(workflow).toContain("Configure optional Auth0 sign-in");
+    expect(workflow).toContain("inputs.operation == 'create' && steps.auth0.outputs.enabled == 'true'");
+    expect(workflow).toContain("MICROFEED_AUTH0_CLIENT_SECRET: ${{ secrets.MICROFEED_AUTH0_CLIENT_SECRET }}");
+    expect(workflow).toContain("yarn manage auth configure-auth0");
+    expect(workflow).toContain("--auth0-admin-emails \"$MICROFEED_AUTH0_ADMIN_EMAILS\"");
+    expect(workflow).toContain("Configure all four optional Auth0 Actions secrets");
+    expect(workflow).toContain("MICROFEED_AUTH0_CLIENT_SECRET");
     expect(workflow).toContain("yarn manage status");
     expect(workflow).toContain("GITHUB_STEP_SUMMARY");
     expect(workflow).toContain("microfeed deployment verified");

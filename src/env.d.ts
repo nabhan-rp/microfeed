@@ -22,6 +22,10 @@ declare global {
     DEPLOYMENT_ENVIRONMENT?: "preview" | "production";
     MICROFEED_ADMIN_AUTH_MODE?: "built-in" | "none";
     MICROFEED_ADMIN_PATH?: string;
+    MICROFEED_AUTH0_ADMIN_EMAILS?: string;
+    MICROFEED_AUTH0_CLIENT_ID?: string;
+    MICROFEED_AUTH0_CLIENT_SECRET?: string;
+    MICROFEED_AUTH0_DOMAIN?: string;
     MICROFEED_CLOUDFLARE_ACCOUNT_ID?: string;
     MICROFEED_INSTANCE_ID?: string;
     MICROFEED_INSTANCE_NAME?: string;
@@ -44,6 +48,10 @@ declare global {
       DEPLOYMENT_ENVIRONMENT?: "preview" | "production";
       MICROFEED_ADMIN_AUTH_MODE?: "built-in" | "none";
       MICROFEED_ADMIN_PATH?: string;
+      MICROFEED_AUTH0_ADMIN_EMAILS?: string;
+      MICROFEED_AUTH0_CLIENT_ID?: string;
+      MICROFEED_AUTH0_CLIENT_SECRET?: string;
+      MICROFEED_AUTH0_DOMAIN?: string;
       MICROFEED_CLOUDFLARE_ACCOUNT_ID?: string;
       MICROFEED_INSTANCE_ID?: string;
       MICROFEED_INSTANCE_NAME?: string;

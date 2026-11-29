@@ -2,10 +2,16 @@ import {oauthProvider} from "@better-auth/oauth-provider";
 import {passkey} from "@better-auth/passkey";
 import {betterAuth} from "better-auth";
 import {admin} from "better-auth/plugins";
+import {genericOAuth} from "better-auth/plugins";
 import {MCP_DEFAULT_SCOPES, mcpResource} from "@/shared/Mcp";
 import {oauthBody, validateTokenResource, type OAuthResourceBinding} from "./oauth-resource";
 
 import {oauthConnectionHandoff} from "@/server/auth/account-security";
+import {
+  AUTH0_PROVIDER_ID,
+  auth0RuntimeConfiguration,
+  isAllowedAuth0Admin,
+} from "@/server/auth/auth0";
 import {adminUrl, normalizeAdminPath} from "@/shared/AdminPath";
 import {
   MICROFEED_OAUTH_CLIENT_ID,
@@ -33,8 +39,12 @@ export function createMicrofeedAuth(
     : Promise.resolve(url.searchParams);
   const oauthClientId = authorizationParameters.then(params => params.get("client_id"));
   const adminPath = normalizeAdminPath(runtimeEnv.MICROFEED_ADMIN_PATH);
+  const {config: auth0} = auth0RuntimeConfiguration(runtimeEnv);
   return betterAuth({
     account: {
+      accountLinking: auth0
+        ? {enabled: true, trustedProviders: [AUTH0_PROVIDER_ID]}
+        : undefined,
       modelName: "auth_account",
     },
     advanced: {
@@ -61,7 +71,7 @@ export function createMicrofeedAuth(
       revokeSessionsOnPasswordReset: true,
     },
     plugins: [
-      admin(),
+      admin({defaultRole: auth0 ? "admin" : "user"}),
       passkey({
         origin,
         rpID: new URL(origin).hostname,
@@ -70,6 +80,32 @@ export function createMicrofeedAuth(
           passkey: {modelName: "passkey"},
         },
       }),
+      ...(auth0
+        ? [
+            genericOAuth({
+              config: [{
+                clientId: auth0.clientId,
+                clientSecret: auth0.clientSecret,
+                discoveryUrl: `https://${auth0.domain}/.well-known/openid-configuration`,
+                mapProfileToUser: profile => {
+                  const email = typeof profile.email === "string"
+                    ? profile.email
+                    : undefined;
+                  const allowed = isAllowedAuth0Admin({
+                    email,
+                    emailVerified: profile.emailVerified,
+                    profile: {email_verified: profile.emailVerified === true},
+                  }, auth0.adminEmails);
+                  return allowed
+                    ? {email}
+                    : {email: ""};
+                },
+                providerId: AUTH0_PROVIDER_ID,
+                scopes: ["openid", "profile", "email"],
+              }],
+            }),
+          ]
+        : []),
       oauthProvider({
         accessTokenExpiresIn: OAUTH_ACCESS_TOKEN_SECONDS,
         allowDynamicClientRegistration: options.mcpEnabled === true,
@@ -154,9 +190,7 @@ export function createMicrofeedAuth(
       modelName: "auth_session",
       updateAge: 60 * 60 * 24,
     },
-    user: {
-      modelName: "auth_user",
-    },
+    user: {modelName: "auth_user"},
     verification: {
       modelName: "auth_verification",
     },
