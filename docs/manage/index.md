@@ -25,7 +25,7 @@ If the Cloudflare terms below are unfamiliar, start with
 | Add a custom hostname | `npx @microfeed/cli manage domain` |
 | Change the current login email or password | Dashboard avatar → **Account settings** |
 | Set up, recover, change the path, or disable built-in login | `npx @microfeed/cli manage auth <action>` |
-| Add Auth0 as a dashboard sign-in option | [Auth0 dashboard sign-in](/manage/auth0-sso/) |
+| Add VZ Accounts as a dashboard sign-in option | [VZ Accounts dashboard sign-in](/manage/vz-accounts-sso/) |
 | Add optional Cloudflare Access | `npx @microfeed/cli manage access` |
 | Back up or restore a whole site | `npx @microfeed/cli manage snapshot <action>` |
 | Plan removal without changing anything | `npx @microfeed/cli manage destroy --dry-run` |

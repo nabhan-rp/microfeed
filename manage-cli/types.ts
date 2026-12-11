@@ -13,17 +13,15 @@ export type WebhookInfrastructureState =
   | "disabled";
 export type WebhookInfrastructureTransition = "enabling" | "disabling";
 
-export interface Auth0InstanceConfig {
+export interface VzAccountsInstanceConfig {
   adminEmails: string[];
-  clientId: string;
-  domain: string;
 }
 
 export interface MicrofeedConfig {
   accountId: string | null;
   adminAuthMode?: AdminAuthMode;
   adminPath: string;
-  auth0?: Auth0InstanceConfig;
+  vzAccounts?: VzAccountsInstanceConfig;
   completedSteps: string[];
   customDomain: string | null;
   deploymentEnvironment?: "preview" | "production";

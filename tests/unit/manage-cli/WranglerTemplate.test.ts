@@ -111,18 +111,14 @@ describe("Wrangler configuration template", () => {
     ]);
   });
 
-  it("requires the Auth0 client secret only when Auth0 is configured", () => {
+  it("passes the VZ Accounts allowlist without requiring a client secret", () => {
     expect(requiredSecrets({
       ...config,
-      auth0: {
+      vzAccounts: {
         adminEmails: ["admin@example.com"],
-        clientId: "auth0-client-id",
-        domain: "accounts.example.com",
       },
-    })).toContain("MICROFEED_AUTH0_CLIENT_SECRET");
-    expect(requiredSecrets(config)).not.toContain(
-      "MICROFEED_AUTH0_CLIENT_SECRET",
-    );
+    })).not.toContain("MICROFEED_VZ_ACCOUNTS_CLIENT_SECRET");
+    expect(requiredSecrets(config)).not.toContain("MICROFEED_VZ_ACCOUNTS_CLIENT_SECRET");
   });
 
   it("requires the webhook encryption secret only after explicit opt-in", () => {

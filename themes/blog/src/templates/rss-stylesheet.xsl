@@ -46,7 +46,7 @@
               <xsl:if test="rss/channel/atom:link[@rel='next']"><a><xsl:attribute name="href"><xsl:value-of select="rss/channel/atom:link[@rel='next']/@href"/></xsl:attribute>Older →</a></xsl:if>
             </nav>
           </xsl:if>
-          <footer class="rss-footer"><p>Published with <a href="https://www.microfeed.org/">microfeed</a></p></footer>
+          <footer class="rss-footer"><p><a href="https://vz.gay">VZ</a> · <a href="https://myaccount.vz.gay">My account</a> · Published with <a href="https://www.microfeed.org/">microfeed</a></p></footer>
         </main>
       </body>
     </html>

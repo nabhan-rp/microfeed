@@ -131,39 +131,24 @@ jobs:
           args=(--device --account-id "$MICROFEED_CLOUDFLARE_ACCOUNT_ID" --worker "$MICROFEED_WORKER_NAME" --yes)
           yarn manage connect "${args[@]}"
 
-      - name: Configure optional Auth0 sign-in
-        id: auth0
+      - name: Configure optional VZ Accounts sign-in
+        id: vz-accounts
         env:
-          MICROFEED_AUTH0_DOMAIN: ${{ secrets.MICROFEED_AUTH0_DOMAIN }}
-          MICROFEED_AUTH0_CLIENT_ID: ${{ secrets.MICROFEED_AUTH0_CLIENT_ID }}
-          MICROFEED_AUTH0_CLIENT_SECRET: ${{ secrets.MICROFEED_AUTH0_CLIENT_SECRET }}
-          MICROFEED_AUTH0_ADMIN_EMAILS: ${{ secrets.MICROFEED_AUTH0_ADMIN_EMAILS }}
+          MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS: ${{ secrets.MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS }}
         shell: bash
         run: |
-          if [[ -z "$MICROFEED_AUTH0_DOMAIN" &&
-            -z "$MICROFEED_AUTH0_CLIENT_ID" &&
-            -z "$MICROFEED_AUTH0_CLIENT_SECRET" &&
-            -z "$MICROFEED_AUTH0_ADMIN_EMAILS" ]]; then
+          if [[ -z "$MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS" ]]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Auth0 is not configured for this workflow."
+            echo "VZ Accounts is not configured for this workflow."
             exit 0
           fi
-          if [[ -z "$MICROFEED_AUTH0_DOMAIN" ||
-            -z "$MICROFEED_AUTH0_CLIENT_ID" ||
-            -z "$MICROFEED_AUTH0_CLIENT_SECRET" ||
-            -z "$MICROFEED_AUTH0_ADMIN_EMAILS" ]]; then
-            echo "::error::Configure all four optional Auth0 Actions secrets, or remove all four to leave Auth0 disabled."
-            exit 1
-          fi
-          yarn manage auth configure-auth0 \
+          yarn manage auth configure-vz-accounts \
             --account-id "$MICROFEED_CLOUDFLARE_ACCOUNT_ID" \
-            --auth0-domain "$MICROFEED_AUTH0_DOMAIN" \
-            --auth0-client-id "$MICROFEED_AUTH0_CLIENT_ID" \
-            --auth0-admin-emails "$MICROFEED_AUTH0_ADMIN_EMAILS"
+            --vz-accounts-admin-emails "$MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS"
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy Auth0 settings for a new site
-        if: ${{ inputs.operation == 'create' && steps.auth0.outputs.enabled == 'true' }}
+      - name: Deploy VZ Accounts settings for a new site
+        if: ${{ inputs.operation == 'create' && steps.vz-accounts.outputs.enabled == 'true' }}
         shell: bash
         run: |
           yarn manage deploy --device --account-id "$MICROFEED_CLOUDFLARE_ACCOUNT_ID" --yes

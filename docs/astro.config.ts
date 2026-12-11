@@ -126,7 +126,7 @@ export default defineConfig({
               ],
             },
             { label: "Domains and authentication", link: "/manage/domains-and-access/" },
-            { label: "Auth0 dashboard sign-in", link: "/manage/auth0-sso/" },
+            { label: "VZ Accounts dashboard sign-in", link: "/manage/vz-accounts-sso/" },
             { label: "Multiple instances", link: "/manage/multiple-instances/" },
             { label: "Snapshots and migrations", link: "/manage/backups-and-migrations/" },
             { label: "Status and troubleshooting", link: "/manage/troubleshooting/" },

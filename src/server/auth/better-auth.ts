@@ -8,10 +8,11 @@ import {oauthBody, validateTokenResource, type OAuthResourceBinding} from "./oau
 
 import {oauthConnectionHandoff} from "@/server/auth/account-security";
 import {
-  AUTH0_PROVIDER_ID,
-  auth0RuntimeConfiguration,
-  isAllowedAuth0Admin,
-} from "@/server/auth/auth0";
+  VZ_ACCOUNTS_ISSUER,
+  VZ_ACCOUNTS_PROVIDER_ID,
+  readVzAccountsRuntimeConfig,
+  vzAccountsUserInfo,
+} from "@/server/auth/vz-accounts";
 import {adminUrl, normalizeAdminPath} from "@/shared/AdminPath";
 import {
   MICROFEED_OAUTH_CLIENT_ID,
@@ -39,11 +40,11 @@ export function createMicrofeedAuth(
     : Promise.resolve(url.searchParams);
   const oauthClientId = authorizationParameters.then(params => params.get("client_id"));
   const adminPath = normalizeAdminPath(runtimeEnv.MICROFEED_ADMIN_PATH);
-  const {config: auth0} = auth0RuntimeConfiguration(runtimeEnv);
+  const vzAccounts = readVzAccountsRuntimeConfig(runtimeEnv);
   return betterAuth({
     account: {
-      accountLinking: auth0
-        ? {enabled: true, trustedProviders: [AUTH0_PROVIDER_ID]}
+      accountLinking: vzAccounts
+        ? {enabled: true, trustedProviders: [VZ_ACCOUNTS_PROVIDER_ID]}
         : undefined,
       modelName: "auth_account",
     },
@@ -62,16 +63,17 @@ export function createMicrofeedAuth(
       "/oauth2/delete-client",
       "/oauth2/update-client",
       "/oauth2/client/rotate-secret",
+      ...(vzAccounts ? ["/sign-in/passkey"] : []),
     ],
     emailAndPassword: {
       disableSignUp: true,
-      enabled: true,
+      enabled: !vzAccounts,
       maxPasswordLength: 128,
       minPasswordLength: 12,
       revokeSessionsOnPasswordReset: true,
     },
     plugins: [
-      admin({defaultRole: auth0 ? "admin" : "user"}),
+      admin({defaultRole: vzAccounts ? "admin" : "user"}),
       passkey({
         origin,
         rpID: new URL(origin).hostname,
@@ -80,27 +82,30 @@ export function createMicrofeedAuth(
           passkey: {modelName: "passkey"},
         },
       }),
-      ...(auth0
+      ...(vzAccounts
         ? [
             genericOAuth({
               config: [{
-                clientId: auth0.clientId,
-                clientSecret: auth0.clientSecret,
-                discoveryUrl: `https://${auth0.domain}/.well-known/openid-configuration`,
-                mapProfileToUser: profile => {
-                  const email = typeof profile.email === "string"
+                clientId: vzAccounts.clientId,
+                discoveryUrl: `${VZ_ACCOUNTS_ISSUER}/.well-known/openid-configuration`,
+                getUserInfo: tokens =>
+                  vzAccountsUserInfo(tokens, vzAccounts),
+                issuer: VZ_ACCOUNTS_ISSUER,
+                mapProfileToUser: profile => ({
+                  email: typeof profile.email === "string"
                     ? profile.email
-                    : undefined;
-                  const allowed = isAllowedAuth0Admin({
-                    email,
-                    emailVerified: profile.emailVerified,
-                    profile: {email_verified: profile.emailVerified === true},
-                  }, auth0.adminEmails);
-                  return allowed
-                    ? {email}
-                    : {email: ""};
-                },
-                providerId: AUTH0_PROVIDER_ID,
+                    : "",
+                  emailVerified: profile.emailVerified === true,
+                  id: typeof profile.id === "string" ? profile.id : "",
+                  name: typeof profile.name === "string"
+                    ? profile.name
+                    : typeof profile.email === "string"
+                      ? profile.email
+                      : "VZ Account",
+                }),
+                pkce: true,
+                providerId: VZ_ACCOUNTS_PROVIDER_ID,
+                requireIssuerValidation: false,
                 scopes: ["openid", "profile", "email"],
               }],
             }),

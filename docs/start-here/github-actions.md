@@ -48,32 +48,27 @@ The workflow never asks you to create or paste a Cloudflare API token. It uses
 a temporary Cloudflare browser authorization and deletes the local credential
 from the hosted runner when the job finishes.
 
-### Optional: enable Auth0 dashboard sign-in
+### Optional: enable VZ Accounts dashboard sign-in
 
-To offer Auth0 sign-in, first create a separate **Regular Web Application** in
-Auth0. Add the callback URL for the final public site:
+Register the `vzmicrofeed` client in the VZ Accounts source configuration with
+this callback URL for the final public site:
 
 ```text
-https://<site-address>/api/auth/callback/auth0
+https://<site-address>/api/auth/oauth2/callback/vzaccounts
 ```
 
-Then add all four optional repository secrets:
+Then add this optional repository secret:
 
 | Secret name | What to enter |
 | --- | --- |
-| `MICROFEED_AUTH0_DOMAIN` | Auth0 hostname without a protocol or path. |
-| `MICROFEED_AUTH0_CLIENT_ID` | Client ID from the Regular Web Application. |
-| `MICROFEED_AUTH0_CLIENT_SECRET` | Client secret from that application. |
-| `MICROFEED_AUTH0_ADMIN_EMAILS` | Comma-separated verified email addresses allowed to administer this site. |
+| `MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS` | Comma-separated verified email addresses allowed to administer this site. |
 
-Configure all four secrets or leave all four unset. A partial configuration
-stops the workflow before deployment. During **create**, the workflow first
-deploys the site with its built-in login, then immediately deploys again with
-Auth0 enabled. During **update**, it applies Auth0 settings before deployment.
-Keep the four secrets available for future updates where you want Auth0 to
-remain enabled. An update with all four secrets unset deploys without Auth0.
-See [the Auth0 dashboard sign-in guide](/manage/auth0-sso/) for application
-settings and access rules.
+During **create**, the workflow first deploys the site with its built-in login,
+then immediately deploys again with VZ Accounts enabled. During **update**, it
+applies the allowlist before deployment. Keep the secret available for future
+updates where VZ Accounts should remain enabled; removing it deploys without
+the VZ Accounts provider. See [VZ Accounts dashboard sign-in](/manage/vz-accounts-sso/)
+for the callback registration and local setup steps.
 
 
 ## Step 3. Run the workflow
@@ -115,9 +110,9 @@ password configured above.
 
 After the first successful creation, remove the `MICROFEED_ADMIN_PASSWORD` and
 `MICROFEED_ADMINISTRATOR_EMAIL` secrets if this fork will only update the
-existing site. Keep the four Auth0 secrets if Auth0 sign-in should stay
-configured on later updates. An update with all four unset removes Auth0
-sign-in from the deployed site.
+existing site. Keep `MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS` if VZ Accounts should
+stay configured on later updates. Removing it disables the VZ Accounts
+provider on the deployed site.
 
 ## Update microfeed later
 

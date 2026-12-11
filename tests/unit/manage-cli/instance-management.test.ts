@@ -3,7 +3,6 @@ import {
   mkdir,
   readFile,
   rm,
-  stat,
   writeFile,
 } from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -1417,13 +1416,13 @@ describe("initialization lifecycle", () => {
 
     const text = output.mock.calls.map(([value]) => String(value)).join("");
     expect(text).toContain(
-      "yarn manage auth <setup|reset-password|change-email|change-path|configure-auth0|disable>",
+      "yarn manage auth <setup|reset-password|change-email|change-path|configure-vz-accounts|disable>",
     );
     expect(text).toContain("yarn manage auth setup --instance personal");
     expect(text).toContain("yarn manage auth reset-password --instance personal");
     expect(text).toContain("yarn manage auth change-email --instance personal");
     expect(text).toContain("yarn manage auth change-path --instance personal");
-    expect(text).toContain("yarn manage auth configure-auth0 --instance personal");
+    expect(text).toContain("yarn manage auth configure-vz-accounts --instance personal");
     expect(text).toContain("yarn manage auth disable --instance personal");
     expect(runner).not.toHaveBeenCalled();
 
@@ -1432,25 +1431,18 @@ describe("initialization lifecycle", () => {
     expect(runner).not.toHaveBeenCalled();
   });
 
-  it("saves Auth0 configuration and its secret only in local instance state", async () => {
-    const {commands, config} = await freshModules({
-      passwordAnswers: ["private-auth0-client-secret"],
-    });
-
+  it("saves the VZ Accounts admin allowlist and generates the Worker setting", async () => {
+    const {commands, config} = await freshModules();
     await commands.authCommand({
-      action: "configure-auth0",
-      "auth0-admin-emails": "Admin@example.com, owner@example.com",
-      "auth0-client-id": "auth0-client-id",
-      "auth0-domain": "Accounts.Example.com",
-      instance: "local-auth0",
+      action: "configure-vz-accounts",
+      "vz-accounts-admin-emails": "Admin@example.com, owner@example.com",
+      instance: "local-vz-accounts",
       local: true,
     });
 
-    const savedConfig = await config.readConfig(false, "local-auth0");
-    const secretPath = config.localDevVarsPath(savedConfig!);
-    const devVars = await readFile(secretPath, "utf8");
+    const savedConfig = await config.readConfig(false, "local-vz-accounts");
     const savedJson = await readFile(
-      config.configFilePath("local-auth0"),
+      config.configFilePath("local-vz-accounts"),
       "utf8",
     );
     const generatedWrangler = await readFile(
@@ -1458,42 +1450,12 @@ describe("initialization lifecycle", () => {
       "utf8",
     );
 
-    expect(savedConfig?.auth0).toEqual({
+    expect(savedConfig?.vzAccounts).toEqual({
       adminEmails: ["admin@example.com", "owner@example.com"],
-      clientId: "auth0-client-id",
-      domain: "accounts.example.com",
     });
-    expect(devVars).toContain(
-      "MICROFEED_AUTH0_CLIENT_SECRET=private-auth0-client-secret",
-    );
-    expect((await stat(secretPath)).mode & 0o777).toBe(0o600);
-    expect(savedJson).not.toContain("private-auth0-client-secret");
-    expect(generatedWrangler).toContain("accounts.example.com");
-    expect(generatedWrangler).toContain("MICROFEED_AUTH0_CLIENT_SECRET");
-  }, 30_000);
-
-  it("accepts the Auth0 client secret from the environment for automation", async () => {
-    vi.stubEnv("MICROFEED_AUTH0_CLIENT_SECRET", "private-automation-secret");
-    const {commands, config} = await freshModules();
-
-    await commands.authCommand({
-      action: "configure-auth0",
-      "auth0-admin-emails": "admin@example.com",
-      "auth0-client-id": "auth0-client-id",
-      "auth0-domain": "accounts.example.com",
-      instance: "automated-auth0",
-      local: true,
-    });
-
-    const savedConfig = await config.readConfig(false, "automated-auth0");
-    const secretPath = config.localDevVarsPath(savedConfig!);
-    const devVars = await readFile(secretPath, "utf8");
-
-    expect(devVars).toContain(
-      "MICROFEED_AUTH0_CLIENT_SECRET=private-automation-secret",
-    );
-    expect(await readFile(config.configFilePath("automated-auth0"), "utf8"))
-      .not.toContain("private-automation-secret");
+    expect((JSON.parse(savedJson) as {vzAccounts?: unknown}).vzAccounts)
+      .toEqual({adminEmails: ["admin@example.com", "owner@example.com"]});
+    expect(generatedWrangler).toContain('"MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS": "[\\"admin@example.com\\",\\"owner@example.com\\"]"');
   }, 30_000);
 });
 

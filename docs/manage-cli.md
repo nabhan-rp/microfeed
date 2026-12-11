@@ -1170,8 +1170,8 @@ npx @microfeed/cli manage access [--instance <name>] [--preview] [--open]
 sometimes redeploys the Worker. Local-only disable changes only saved
 configuration and its generated Wrangler file.
 
-Manage the built-in administrator login and path, or configure Auth0 as an
-additional sign-in provider.
+Manage the built-in administrator login and path, or configure VZ Accounts as
+the exclusive dashboard sign-in provider.
 
 When you are already signed in and know the current password, use the
 dashboard's [**Account settings**](/manage/domains-and-access/#change-your-built-in-login)
@@ -1180,7 +1180,7 @@ forgotten-password recovery, dashboard-path changes, disabling login, or
 administration of the selected saved site.
 
 ```console
-npx @microfeed/cli manage auth <setup|reset-password|change-email|change-path|configure-auth0|disable> [options]
+npx @microfeed/cli manage auth <setup|reset-password|change-email|change-path|configure-vz-accounts|disable> [options]
 ```
 
 | Action | Effect |
@@ -1189,23 +1189,19 @@ npx @microfeed/cli manage auth <setup|reset-password|change-email|change-path|co
 | `reset-password` | Remotely, create a single-use reset link; locally, securely prompt for and immediately store the replacement password. Completing the reset revokes the owner's app authorizations and credentials. |
 | `change-email` | Update the administrator email and revoke existing sessions. |
 | `change-path` | Redeploy at a new dashboard path; the old path returns 404. |
-| `configure-auth0` | Save an Auth0 Regular Web Application's hostname, client ID, verified admin email allowlist, and hidden client secret in local instance state. It does not change Cloudflare; deploy afterward to apply the settings remotely. |
+| `configure-vz-accounts` | Save the verified admin email allowlist in local instance state. VZ Accounts becomes the only dashboard sign-in method; deploy afterward to apply the settings remotely. |
 | `disable` | Disable built-in protection after a high-visibility warning and immediately revoke the owner's app authorizations and credentials. Locally, the development dashboard opens without login; remotely, the dashboard may become public. |
 
 Without an action, `npx @microfeed/cli manage auth` prints its subcommand usage,
 options, and examples. It does not select an instance, inspect authentication
 state, or change anything. Choose `setup`, `reset-password`, `change-email`,
-`change-path`, `configure-auth0`, or `disable` explicitly.
+`change-path`, `configure-vz-accounts`, or `disable` explicitly.
 
-Auth0 configuration is per instance. The client secret is stored in the
-instance's ignored `.dev.vars` file with private permissions and is passed to
-Wrangler only through an ephemeral secrets file during deployment. For
-automation, `configure-auth0` accepts the secret through the
-`MICROFEED_AUTH0_CLIENT_SECRET` environment variable instead of prompting;
-never supply it as a command argument or print it. Auth0 settings do not
-disable local email/password or passkey recovery. See
-[Use Auth0 to sign in to the dashboard](/manage/auth0-sso/) for the Auth0
-application callback URL and setup steps.
+VZ Accounts configuration is per instance and needs no client secret. Register
+the `vzmicrofeed` client and its callback in VZ Accounts before enabling the
+provider. Once configured, local email/password and passkey sign-in are
+disabled. Public pages and RSS remain available without signing in. See
+[VZ Accounts dashboard sign-in](/manage/vz-accounts-sso/) for setup details.
 
 After an action is selected, the CLI shows a **Dashboard login target** summary
 before prompting or changing anything. It identifies the instance, whether the
@@ -1242,9 +1238,7 @@ instance whose type cannot be inferred yet.
 | `--local` | Use a Cloudflare-connected instance's separate local development sandbox; optional for local-only instances. |
 | `--owner-email <email>` | Supply the email for `setup` or `change-email`. |
 | `--admin-path <path>` | Set the new path for `change-path`. |
-| `--auth0-domain <domain>` | Supply the Auth0 hostname for `configure-auth0`. |
-| `--auth0-client-id <id>` | Supply the Auth0 Regular Web Application client ID. |
-| `--auth0-admin-emails <emails>` | Supply the comma-separated, verified admin email allowlist. |
+| `--vz-accounts-admin-emails <emails>` | Supply the comma-separated, verified admin email allowlist for `configure-vz-accounts`. |
 | `--admin-password <value>` | Unsafe remote-only value for `setup` or `reset-password`. Never use from an agent. |
 | `--no-open` | Print a setup/reset link without opening it. |
 | `--yes` | Skip supported confirmations, including the `disable` warning. |
@@ -1262,7 +1256,7 @@ npx @microfeed/cli manage auth reset-password \
 npx @microfeed/cli manage auth disable \
   --instance microfeed-org-local
 
-npx @microfeed/cli manage auth configure-auth0 \
+npx @microfeed/cli manage auth configure-vz-accounts \
   --instance microfeed-org-local
 ```
 

@@ -5,6 +5,7 @@ import {
   adminBasePath,
   browserAdminPath,
 } from "@/shared/AdminPath";
+import {VZ_ACCOUNTS_ISSUER, VZ_ACCOUNTS_PROVIDER_ID} from "@/shared/VzAccounts";
 import {authClient} from "@/client/auth-client";
 import {Button} from "@/components/ui/button";
 import {
@@ -45,49 +46,50 @@ function safeAuthorizationRedirect(value: unknown): string | null {
 }
 
 export default function AdminLoginApp({
-  auth0ConfigurationError,
-  auth0Domain,
-  auth0Enabled,
+  vzAccountsConfigurationError,
+  vzAccountsEnabled,
 }: {
-  auth0ConfigurationError?: string;
-  auth0Domain?: string;
-  auth0Enabled: boolean;
+  vzAccountsConfigurationError?: string;
+  vzAccountsEnabled: boolean;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState(auth0ConfigurationError ?? "");
+  const [error, setError] = useState(vzAccountsConfigurationError ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [passkeySubmitting, setPasskeySubmitting] = useState(false);
-  const [auth0Submitting, setAuth0Submitting] = useState(false);
+  const [vzAccountsSubmitting, setVzAccountsSubmitting] = useState(false);
 
-  async function signInWithAuth0() {
+  async function signInWithVzAccounts() {
     setError("");
-    setAuth0Submitting(true);
+    setVzAccountsSubmitting(true);
     try {
       const result = await authClient.signIn.social({
         callbackURL: safeRedirect(),
         disableRedirect: true,
-        provider: "auth0",
+        provider: VZ_ACCOUNTS_PROVIDER_ID,
       });
       if (result.error) {
-        setError(result.error.message || "Auth0 sign-in could not be started.");
+        setError(result.error.message || "Akun VZ sign-in could not be started.");
         return;
       }
       const response = result.data as {url?: unknown} | null;
       if (typeof response?.url !== "string") {
-        setError("Auth0 sign-in did not return a redirect URL.");
+        setError("Akun VZ sign-in did not return a redirect URL.");
         return;
       }
       const redirect = new URL(response.url);
-      if (redirect.protocol !== "https:" || redirect.hostname !== auth0Domain) {
-        setError("Auth0 returned an invalid sign-in URL.");
+      if (
+        redirect.origin !== VZ_ACCOUNTS_ISSUER ||
+        redirect.pathname !== "/oauth/authorize"
+      ) {
+        setError("Akun VZ returned an invalid sign-in URL.");
         return;
       }
       window.location.assign(redirect.href);
     } catch {
-      setError("Unable to sign in with Auth0 right now. Please try again.");
+      setError("Unable to sign in with Akun VZ right now. Please try again.");
     } finally {
-      setAuth0Submitting(false);
+      setVzAccountsSubmitting(false);
     }
   }
 
@@ -159,30 +161,33 @@ export default function AdminLoginApp({
           </CardHeader>
 
           <CardContent className="px-7 pb-7 sm:px-9 sm:pb-9">
-            {auth0Enabled && (
-              <>
-                <Button
-                  className="mb-5 h-11 w-full text-base font-medium"
-                  disabled={auth0Submitting || submitting || passkeySubmitting}
-                  onClick={() => void signInWithAuth0()}
-                  size="lg"
-                  type="button"
-                >
-                  {auth0Submitting && (
-                    <LoaderCircleIcon
-                      aria-hidden="true"
-                      className="animate-spin"
-                      data-icon="inline-start"
-                    />
-                  )}
-                  {auth0Submitting ? "Connecting to Auth0…" : "Continue with Auth0"}
-                </Button>
-                <div className="mb-5 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-                  or use a local account
-                </div>
-              </>
+            {vzAccountsEnabled && (
+              <Button
+                className="w-full text-base font-medium"
+                disabled={vzAccountsSubmitting}
+                onClick={() => void signInWithVzAccounts()}
+                size="lg"
+                type="button"
+              >
+                {vzAccountsSubmitting && (
+                  <LoaderCircleIcon
+                    aria-hidden="true"
+                    className="animate-spin"
+                    data-icon="inline-start"
+                  />
+                )}
+                {vzAccountsSubmitting ? "Menghubungkan ke Akun VZ…" : "Lanjutkan dengan Akun VZ"}
+              </Button>
             )}
-            <form onSubmit={submit}>
+            {error && (vzAccountsEnabled || vzAccountsConfigurationError) && (
+              <FieldError
+                aria-live="polite"
+                className="mt-4 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2.5"
+              >
+                {error}
+              </FieldError>
+            )}
+            {!vzAccountsEnabled && !vzAccountsConfigurationError && <form onSubmit={submit}>
               <FieldGroup className="gap-5">
                 <Field data-invalid={Boolean(error)}>
                   <FieldLabel htmlFor="microfeed-login-email">
@@ -232,7 +237,7 @@ export default function AdminLoginApp({
 
                 <Button
                   className="h-11 w-full text-base font-medium"
-                  disabled={submitting || passkeySubmitting || auth0Submitting}
+                  disabled={submitting || passkeySubmitting || vzAccountsSubmitting}
                   size="lg"
                   type="submit"
                 >
@@ -248,7 +253,7 @@ export default function AdminLoginApp({
 
                 <Button
                   className="h-11 w-full text-base font-medium"
-                  disabled={submitting || passkeySubmitting || auth0Submitting}
+                  disabled={submitting || passkeySubmitting || vzAccountsSubmitting}
                   onClick={() => void signInWithPasskey()}
                   size="lg"
                   type="button"
@@ -260,7 +265,7 @@ export default function AdminLoginApp({
                   {passkeySubmitting ? "Waiting for passkey…" : "Sign in with a passkey"}
                 </Button>
               </FieldGroup>
-            </form>
+            </form>}
           </CardContent>
         </Card>
       </div>

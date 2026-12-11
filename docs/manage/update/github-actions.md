@@ -35,11 +35,10 @@ trust.
 
 The `MICROFEED_ADMINISTRATOR_EMAIL` and `MICROFEED_ADMIN_PASSWORD` secrets are
 not used for an update. Remove them after the first successful installation if
-this fork will only update the existing site. If Auth0 sign-in is enabled,
-keep all four `MICROFEED_AUTH0_*` secrets configured so each update reapplies
-the Auth0 setup. The workflow reports an error if only part of the Auth0
-secret set is present. If all four are absent, the update deploys without the
-Auth0 provider.
+this fork will only update the existing site. If VZ Accounts sign-in is
+enabled, keep `MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS` configured so each update
+reapplies the allowlist. If it is absent, the update deploys without the VZ
+Accounts provider.
 
 ## 3. Authorize Cloudflare
 

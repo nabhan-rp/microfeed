@@ -1,7 +1,7 @@
 import {env} from "cloudflare:workers";
 import {hashPassword} from "better-auth/crypto";
 import {oauthProviderAuthServerMetadata} from "@better-auth/oauth-provider";
-import {beforeEach, describe, expect, it} from "vitest";
+import {beforeEach, describe, expect, it, vi} from "vitest";
 
 import {createMicrofeedAuth} from "@/server/auth/better-auth";
 import {createPasskeyStepUpCookie} from "@/server/auth/account-security";
@@ -16,6 +16,11 @@ import {
 } from "@/server/auth/oauth-admin";
 import {API_BASE_PATH} from "@/shared/ApiVersion";
 import {OAUTH_ACCESS_TOKEN_PREFIX, OAUTH_REFRESH_TOKEN_PREFIX} from "@/shared/OAuth";
+import {
+  VZ_ACCOUNTS_CLIENT_ID,
+  VZ_ACCOUNTS_ISSUER,
+  VZ_ACCOUNTS_PROVIDER_ID,
+} from "@/shared/VzAccounts";
 import {ALL, hasExactRegisteredRedirect} from "@/pages/api/auth/[...all]";
 import {POST as changeAccountEmail} from "@/pages/[adminPath]/ajax/account/email";
 import {POST as changeAccountPassword} from "@/pages/[adminPath]/ajax/account/password";
@@ -228,6 +233,78 @@ async function authorizeConnection(
 beforeEach(seedOwner);
 
 describe("Better Auth on Workers with D1", () => {
+  it("starts VZ Accounts sign-in with an S256 PKCE challenge", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({
+        authorization_endpoint: `${VZ_ACCOUNTS_ISSUER}/oauth/authorize`,
+        issuer: VZ_ACCOUNTS_ISSUER,
+        token_endpoint: `${VZ_ACCOUNTS_ISSUER}/oauth/token`,
+      }), {
+        headers: {"content-type": "application/json"},
+      }),
+    );
+    const request = authRequest("/api/auth/sign-in/social", {
+      body: JSON.stringify({
+        callbackURL: `${ORIGIN}/admin/`,
+        disableRedirect: true,
+        provider: VZ_ACCOUNTS_PROVIDER_ID,
+      }),
+      headers: {"content-type": "application/json"},
+      method: "POST",
+    });
+
+    try {
+      const response = await createMicrofeedAuth({
+        ...env,
+        MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS: '["owner@example.com"]',
+      }, request).handler(request);
+      expect(response.status).toBe(200);
+      const {url} = await response.json() as {url: string};
+      const authorizationUrl = new URL(url);
+      expect(authorizationUrl.origin).toBe(VZ_ACCOUNTS_ISSUER);
+      expect(authorizationUrl.pathname).toBe("/oauth/authorize");
+      expect(authorizationUrl.searchParams.get("client_id"))
+        .toBe(VZ_ACCOUNTS_CLIENT_ID);
+      expect(authorizationUrl.searchParams.get("code_challenge_method"))
+        .toBe("S256");
+      expect(authorizationUrl.searchParams.get("code_challenge"))
+        .toMatch(/^[A-Za-z0-9_-]{43}$/u);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("disables local password and passkey sign-in when VZ Accounts is configured", async () => {
+    const runtimeEnv = {
+      ...env,
+      MICROFEED_VZ_ACCOUNTS_ADMIN_EMAILS: '["owner@example.com"]',
+    };
+    const passwordRequest = authRequest("/api/auth/sign-in/email", {
+      body: JSON.stringify({
+        email: "owner@example.com",
+        password: "correct horse battery staple",
+      }),
+      headers: {"content-type": "application/json"},
+      method: "POST",
+    });
+    const passwordResponse = await createMicrofeedAuth(
+      runtimeEnv,
+      passwordRequest,
+    ).handler(passwordRequest);
+    const passkeyRequest = authRequest("/api/auth/sign-in/passkey", {
+      body: JSON.stringify({}),
+      headers: {"content-type": "application/json"},
+      method: "POST",
+    });
+    const passkeyResponse = await createMicrofeedAuth(
+      runtimeEnv,
+      passkeyRequest,
+    ).handler(passkeyRequest);
+
+    expect(passwordResponse.status).toBe(400);
+    expect(passkeyResponse.status).toBe(404);
+  });
+
   it("publishes same-origin authorization metadata without registration or owner data", async () => {
     const request = authRequest(
       "/.well-known/oauth-authorization-server/api/auth",
