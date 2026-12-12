@@ -11,6 +11,19 @@ function occurrences(value: string, needle: string): number {
 }
 
 describe("bundled theme packages", () => {
+  it("links the Editorial Blog public shell and RSS view to the VZ ecosystem", async () => {
+    const [bodyStart, bodyEnd, rss] = await Promise.all([
+      readFile(path.join(root, "themes/blog/web-body-start.mustache"), "utf8"),
+      readFile(path.join(root, "themes/blog/web-body-end.mustache"), "utf8"),
+      readFile(path.join(root, "themes/blog/rss-stylesheet.xsl"), "utf8"),
+    ]);
+
+    for (const template of [bodyStart, bodyEnd, rss]) {
+      expect(template).toContain("https://vz.gay");
+      expect(template).toContain("https://myaccount.vz.gay");
+    }
+  });
+
   it("renders configured attribution in the Default theme and generic starter", async () => {
     for (const directory of ["themes/default", "packages/theme-kit/assets/starter"]) {
       const template = await readFile(path.join(root, directory, "web-item.mustache"), "utf8");
